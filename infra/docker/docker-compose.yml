@@ -1,0 +1,192 @@
+version: '3.8'
+
+services:
+  # ──────────────────────────── Infrastructure ────────────────────────────
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: fraudflux-zookeeper
+    ports:
+      - "2181:2181"
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    networks:
+      - fraudflux-network
+
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: fraudflux-kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+      - "29092:29092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    networks:
+      - fraudflux-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: fraudflux-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - fraudflux-network
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: fraudflux-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: fraudflux_audit
+      POSTGRES_USER: fraudflux
+      POSTGRES_PASSWORD: fraudflux123
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - fraudflux-network
+
+  # ──────────────────────────── Backend Services ────────────────────────────
+
+  transaction-service:
+    build:
+      context: ../../
+      dockerfile: services/transaction-service/Dockerfile
+    container_name: fraudflux-transaction-service
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SERVER_PORT: 8081
+    depends_on:
+      - kafka
+    networks:
+      - fraudflux-network
+
+  fraud-service:
+    build:
+      context: ../../
+      dockerfile: services/fraud-service/Dockerfile
+    container_name: fraudflux-fraud-service
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPRING_DATA_REDIS_HOST: redis
+      SERVER_PORT: 8082
+    depends_on:
+      - kafka
+      - redis
+    networks:
+      - fraudflux-network
+
+  risk-service:
+    build:
+      context: ../../
+      dockerfile: services/risk-service/Dockerfile
+    container_name: fraudflux-risk-service
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SERVER_PORT: 8083
+    depends_on:
+      - kafka
+    networks:
+      - fraudflux-network
+
+  decision-service:
+    build:
+      context: ../../
+      dockerfile: services/decision-service/Dockerfile
+    container_name: fraudflux-decision-service
+    ports:
+      - "8084:8084"
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SERVER_PORT: 8084
+    depends_on:
+      - kafka
+    networks:
+      - fraudflux-network
+
+  audit-service:
+    build:
+      context: ../../
+      dockerfile: services/audit-service/Dockerfile
+    container_name: fraudflux-audit-service
+    ports:
+      - "8085:8085"
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/fraudflux_audit
+      SPRING_DATASOURCE_USERNAME: fraudflux
+      SPRING_DATASOURCE_PASSWORD: fraudflux123
+      SERVER_PORT: 8085
+    depends_on:
+      - kafka
+      - postgres
+    networks:
+      - fraudflux-network
+
+  notification-service:
+    build:
+      context: ../../
+      dockerfile: services/notification-service/Dockerfile
+    container_name: fraudflux-notification-service
+    ports:
+      - "8086:8086"
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SERVER_PORT: 8086
+    depends_on:
+      - kafka
+    networks:
+      - fraudflux-network
+
+  api-gateway:
+    build:
+      context: ../../
+      dockerfile: services/api-gateway/Dockerfile
+    container_name: fraudflux-api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_CLOUD_GATEWAY_ROUTES_0_URI: http://transaction-service:8081
+      SPRING_CLOUD_GATEWAY_ROUTES_1_URI: http://audit-service:8085
+      SERVER_PORT: 8080
+    depends_on:
+      - transaction-service
+      - audit-service
+    networks:
+      - fraudflux-network
+
+  # ──────────────────────────── Frontend ────────────────────────────
+
+  fraud-dashboard:
+    build:
+      context: ../../frontend/fraud-dashboard
+      dockerfile: Dockerfile
+    container_name: fraudflux-dashboard
+    ports:
+      - "4200:80"
+    depends_on:
+      - api-gateway
+    networks:
+      - fraudflux-network
+
+volumes:
+  postgres-data:
+
+networks:
+  fraudflux-network:
+    driver: bridge
