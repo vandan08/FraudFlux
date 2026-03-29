@@ -3,6 +3,7 @@ package com.fraudflux.transaction.controller;
 import com.fraudflux.common.dto.TransactionRequest;
 import com.fraudflux.common.event.TransactionEvent;
 import com.fraudflux.transaction.service.TransactionProducerService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -22,7 +23,9 @@ public class TransactionController {
     }
 
     @PostMapping
-    public ResponseEntity<Map<String, Object>> submitTransaction(@RequestBody TransactionRequest request) {
+    public ResponseEntity<Map<String, Object>> submitTransaction(
+            @Valid @RequestBody TransactionRequest request) {
+
         String transactionId = UUID.randomUUID().toString();
 
         TransactionEvent event = new TransactionEvent(
