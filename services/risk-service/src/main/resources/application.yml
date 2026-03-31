@@ -1,0 +1,25 @@
+server:
+  port: ${SERVER_PORT:8083}
+
+spring:
+  application:
+    name: risk-service
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: risk-service-group
+      auto-offset-reset: earliest
+      properties:
+        spring.json.trusted.packages: com.fraudflux.*
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
