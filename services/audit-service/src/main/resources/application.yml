@@ -1,0 +1,44 @@
+server:
+  port: ${SERVER_PORT:8085}
+
+spring:
+  application:
+    name: audit-service
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: audit-service-group
+      auto-offset-reset: earliest
+      properties:
+        spring.json.trusted.packages: com.fraudflux.*
+  datasource:
+    url: jdbc:postgresql://localhost:5432/fraudflux_audit
+    username: fraudflux
+    password: fraudflux123
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+  info:
+    title: FraudFlux Audit API
+    description: Read path (CQRS) - transaction status, history and event replay
