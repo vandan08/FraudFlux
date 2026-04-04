@@ -1,0 +1,56 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+# Downstream URIs are environment-overridable so the same jar works for local
+# runs (localhost defaults) and Docker Compose (service DNS names).
+services:
+  transaction-uri: ${TRANSACTION_SERVICE_URI:http://localhost:8081}
+  audit-uri: ${AUDIT_SERVICE_URI:http://localhost:8085}
+  audit-ws-uri: ${AUDIT_SERVICE_WS_URI:ws://localhost:8085}
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      globalcors:
+        corsConfigurations:
+          '[/**]':
+            allowedOriginPatterns: "*"
+            allowedMethods: "*"
+            allowedHeaders: "*"
+      routes:
+        # POST /api/v1/transactions → Transaction Service (write path)
+        - id: transaction-service-create
+          uri: ${services.transaction-uri}
+          predicates:
+            - Path=/api/v1/transactions
+            - Method=POST
+
+        # GET /api/v1/transactions/** → Audit Service (CQRS read model)
+        - id: audit-service-read
+          uri: ${services.audit-uri}
+          predicates:
+            - Path=/api/v1/transactions,/api/v1/transactions/**
+            - Method=GET
+
+        # Event replay → Audit Service
+        - id: audit-service-replay
+          uri: ${services.audit-uri}
+          predicates:
+            - Path=/api/v1/replay/**
+
+        # WebSocket push → Audit Service
+        - id: audit-service-ws
+          uri: ${services.audit-ws-uri}
+          predicates:
+            - Path=/ws/**
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
+  endpoint:
+    health:
+      show-details: always
