@@ -1,0 +1,226 @@
+<!-- ═══════════════════════════════════════════════════════════
+     FraudFlux — Real-Time Fraud Detection Dashboard
+     ═══════════════════════════════════════════════════════════ -->
+
+<!-- Header -->
+<header class="header">
+  <div class="container header-inner">
+    <div class="logo">
+      <div class="logo-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+        </svg>
+      </div>
+      <div>
+        <h1>FraudFlux</h1>
+        <span class="subtitle">Real-Time Fraud Detection</span>
+      </div>
+    </div>
+    <div class="connection-status" [class.connected]="wsConnected">
+      <span class="status-dot"></span>
+      {{ wsConnected ? 'Live' : 'Polling' }}
+    </div>
+  </div>
+</header>
+
+<main class="container main-content">
+
+  <!-- Stats Cards -->
+  <section class="stats-grid animate-in">
+    <div class="stat-card">
+      <div class="stat-icon total">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="2" y="3" width="20" height="14" rx="2"/>
+          <line x1="2" y1="20" x2="22" y2="20"/>
+        </svg>
+      </div>
+      <div class="stat-info">
+        <span class="stat-number">{{ totalTransactions }}</span>
+        <span class="stat-label">Total Transactions</span>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon approved">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+          <polyline points="22 4 12 14.01 9 11.01"/>
+        </svg>
+      </div>
+      <div class="stat-info">
+        <span class="stat-number">{{ approvedCount }}</span>
+        <span class="stat-label">Approved</span>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon rejected">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="15" y1="9" x2="9" y2="15"/>
+          <line x1="9" y1="9" x2="15" y2="15"/>
+        </svg>
+      </div>
+      <div class="stat-info">
+        <span class="stat-number">{{ rejectedCount }}</span>
+        <span class="stat-label">Rejected</span>
+      </div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-icon risk">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+          <line x1="12" y1="9" x2="12" y2="13"/>
+          <line x1="12" y1="17" x2="12.01" y2="17"/>
+        </svg>
+      </div>
+      <div class="stat-info">
+        <span class="stat-number">{{ avgRiskScore }}</span>
+        <span class="stat-label">Avg Risk Score</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Two Column Layout -->
+  <div class="content-grid">
+
+    <!-- Transaction Submission Form -->
+    <section class="glass-card form-section animate-in" style="animation-delay: 0.1s">
+      <div class="card-header">
+        <h2>Submit Transaction</h2>
+        <span class="badge">New</span>
+      </div>
+
+      <form (ngSubmit)="submitTransaction()" class="form">
+        <div class="form-group">
+          <label for="userId">User ID</label>
+          <input
+            type="text"
+            id="userId"
+            [(ngModel)]="userId"
+            name="userId"
+            placeholder="e.g., user-001"
+            required>
+        </div>
+
+        <div class="form-group">
+          <label for="amount">Amount ($)</label>
+          <input
+            type="number"
+            id="amount"
+            [(ngModel)]="amount"
+            name="amount"
+            placeholder="e.g., 5000"
+            min="0"
+            step="0.01"
+            required>
+        </div>
+
+        <div class="form-group">
+          <label for="location">Location</label>
+          <input
+            type="text"
+            id="location"
+            [(ngModel)]="location"
+            name="location"
+            placeholder="e.g., India, US, UK"
+            required>
+        </div>
+
+        <button
+          type="submit"
+          class="submit-btn"
+          [disabled]="submitting || !userId || !amount || !location">
+          <span *ngIf="!submitting">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="btn-icon">
+              <line x1="22" y1="2" x2="11" y2="13"/>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+            </svg>
+            Submit Transaction
+          </span>
+          <span *ngIf="submitting" class="loading-text">Processing...</span>
+        </button>
+      </form>
+
+      <div *ngIf="submitMessage" class="alert success">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+          <polyline points="22 4 12 14.01 9 11.01"/>
+        </svg>
+        {{ submitMessage }}
+      </div>
+
+      <div *ngIf="submitError" class="alert error">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"/>
+          <line x1="12" y1="8" x2="12" y2="12"/>
+          <line x1="12" y1="16" x2="12.01" y2="16"/>
+        </svg>
+        {{ submitError }}
+      </div>
+    </section>
+
+    <!-- Transaction Dashboard Table -->
+    <section class="glass-card table-section animate-in" style="animation-delay: 0.2s">
+      <div class="card-header">
+        <h2>Transaction Dashboard</h2>
+        <span class="live-badge" *ngIf="wsConnected">
+          <span class="pulse-dot"></span> Live
+        </span>
+      </div>
+
+      <div *ngIf="loading" class="loading-state">
+        <div class="spinner"></div>
+        <p>Loading transactions...</p>
+      </div>
+
+      <div *ngIf="!loading && transactions.length === 0" class="empty-state">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <rect x="2" y="3" width="20" height="14" rx="2"/>
+          <line x1="2" y1="20" x2="22" y2="20"/>
+        </svg>
+        <p>No transactions yet</p>
+        <span>Submit a transaction to get started</span>
+      </div>
+
+      <div *ngIf="!loading && transactions.length > 0" class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Transaction ID</th>
+              <th>User</th>
+              <th>Status</th>
+              <th>Risk Score</th>
+              <th>Fraud Flags</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let txn of transactions; trackBy: trackByTxnId" class="table-row">
+              <td class="txn-id">{{ txn.transactionId | slice:0:8 }}...</td>
+              <td>{{ txn.userId }}</td>
+              <td>
+                <span class="status-badge" [ngClass]="getStatusClass(txn.status)">
+                  <span class="status-indicator"></span>
+                  {{ txn.status }}
+                </span>
+              </td>
+              <td>
+                <span class="risk-score" [ngClass]="getRiskLevel(txn.riskScore)">
+                  {{ txn.riskScore }}
+                </span>
+              </td>
+              <td>
+                <div class="flags-container">
+                  <span *ngFor="let flag of txn.fraudFlags" class="flag-badge">
+                    {{ flag }}
+                  </span>
+                  <span *ngIf="!txn.fraudFlags || txn.fraudFlags.length === 0" class="no-flags">
+                    —
+                  </span>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</main>
