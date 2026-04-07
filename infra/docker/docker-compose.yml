@@ -1,4 +1,16 @@
-version: '3.8'
+name: fraudflux
+
+# Shared build definition: every service is a target of the same multi-stage
+# Dockerfile, so the Maven build layer is compiled once and reused.
+x-service-build: &service-build
+  context: ../../
+  dockerfile: infra/docker/Dockerfile
+
+x-java-healthcheck: &java-healthcheck
+  interval: 10s
+  timeout: 5s
+  retries: 12
+  start_period: 45s
 
 services:
   # ──────────────────────────── Infrastructure ────────────────────────────
@@ -7,10 +19,18 @@ services:
     image: confluentinc/cp-zookeeper:7.5.0
     container_name: fraudflux-zookeeper
     ports:
-      - "2181:2181"
+      - "${ZOOKEEPER_HOST_PORT:-2181}:2181"
     environment:
       ZOOKEEPER_CLIENT_PORT: 2181
       ZOOKEEPER_TICK_TIME: 2000
+    healthcheck:
+      # The image does not honour the 4lw whitelist env var, so check that the
+      # client port is accepting connections; Kafka's own healthcheck below is
+      # the gate that actually matters for the services.
+      test: ["CMD-SHELL", "nc -z localhost 2181"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
     networks:
       - fraudflux-network
 
@@ -18,9 +38,10 @@ services:
     image: confluentinc/cp-kafka:7.5.0
     container_name: fraudflux-kafka
     depends_on:
-      - zookeeper
+      zookeeper:
+        condition: service_healthy
     ports:
-      - "9092:9092"
+      - "${KAFKA_HOST_PORT:-9092}:9092"
       - "29092:29092"
     environment:
       KAFKA_BROKER_ID: 1
@@ -29,7 +50,15 @@ services:
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:29092"]
+      interval: 10s
+      timeout: 10s
+      retries: 15
+      start_period: 20s
     networks:
       - fraudflux-network
 
@@ -37,7 +66,12 @@ services:
     image: redis:7-alpine
     container_name: fraudflux-redis
     ports:
-      - "6379:6379"
+      - "${REDIS_HOST_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
     networks:
       - fraudflux-network
 
@@ -45,13 +79,18 @@ services:
     image: postgres:16-alpine
     container_name: fraudflux-postgres
     ports:
-      - "5432:5432"
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
     environment:
       POSTGRES_DB: fraudflux_audit
       POSTGRES_USER: fraudflux
       POSTGRES_PASSWORD: fraudflux123
     volumes:
       - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fraudflux -d fraudflux_audit"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
     networks:
       - fraudflux-network
 
@@ -59,8 +98,9 @@ services:
 
   transaction-service:
     build:
-      context: ../../
-      dockerfile: services/transaction-service/Dockerfile
+      <<: *service-build
+      target: transaction-service
+    image: fraudflux/transaction-service:latest
     container_name: fraudflux-transaction-service
     ports:
       - "8081:8081"
@@ -68,14 +108,19 @@ services:
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       SERVER_PORT: 8081
     depends_on:
-      - kafka
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8081/actuator/health | grep -q '\"status\":\"UP\"'"]
+      <<: *java-healthcheck
     networks:
       - fraudflux-network
 
   fraud-service:
     build:
-      context: ../../
-      dockerfile: services/fraud-service/Dockerfile
+      <<: *service-build
+      target: fraud-service
+    image: fraudflux/fraud-service:latest
     container_name: fraudflux-fraud-service
     ports:
       - "8082:8082"
@@ -84,15 +129,21 @@ services:
       SPRING_DATA_REDIS_HOST: redis
       SERVER_PORT: 8082
     depends_on:
-      - kafka
-      - redis
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8082/actuator/health | grep -q '\"status\":\"UP\"'"]
+      <<: *java-healthcheck
     networks:
       - fraudflux-network
 
   risk-service:
     build:
-      context: ../../
-      dockerfile: services/risk-service/Dockerfile
+      <<: *service-build
+      target: risk-service
+    image: fraudflux/risk-service:latest
     container_name: fraudflux-risk-service
     ports:
       - "8083:8083"
@@ -100,14 +151,19 @@ services:
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       SERVER_PORT: 8083
     depends_on:
-      - kafka
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8083/actuator/health | grep -q '\"status\":\"UP\"'"]
+      <<: *java-healthcheck
     networks:
       - fraudflux-network
 
   decision-service:
     build:
-      context: ../../
-      dockerfile: services/decision-service/Dockerfile
+      <<: *service-build
+      target: decision-service
+    image: fraudflux/decision-service:latest
     container_name: fraudflux-decision-service
     ports:
       - "8084:8084"
@@ -115,14 +171,19 @@ services:
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       SERVER_PORT: 8084
     depends_on:
-      - kafka
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8084/actuator/health | grep -q '\"status\":\"UP\"'"]
+      <<: *java-healthcheck
     networks:
       - fraudflux-network
 
   audit-service:
     build:
-      context: ../../
-      dockerfile: services/audit-service/Dockerfile
+      <<: *service-build
+      target: audit-service
+    image: fraudflux/audit-service:latest
     container_name: fraudflux-audit-service
     ports:
       - "8085:8085"
@@ -133,15 +194,21 @@ services:
       SPRING_DATASOURCE_PASSWORD: fraudflux123
       SERVER_PORT: 8085
     depends_on:
-      - kafka
-      - postgres
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8085/actuator/health | grep -q '\"status\":\"UP\"'"]
+      <<: *java-healthcheck
     networks:
       - fraudflux-network
 
   notification-service:
     build:
-      context: ../../
-      dockerfile: services/notification-service/Dockerfile
+      <<: *service-build
+      target: notification-service
+    image: fraudflux/notification-service:latest
     container_name: fraudflux-notification-service
     ports:
       - "8086:8086"
@@ -149,24 +216,35 @@ services:
       SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       SERVER_PORT: 8086
     depends_on:
-      - kafka
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8086/actuator/health | grep -q '\"status\":\"UP\"'"]
+      <<: *java-healthcheck
     networks:
       - fraudflux-network
 
   api-gateway:
     build:
-      context: ../../
-      dockerfile: services/api-gateway/Dockerfile
+      <<: *service-build
+      target: api-gateway
+    image: fraudflux/api-gateway:latest
     container_name: fraudflux-api-gateway
     ports:
       - "8080:8080"
     environment:
-      SPRING_CLOUD_GATEWAY_ROUTES_0_URI: http://transaction-service:8081
-      SPRING_CLOUD_GATEWAY_ROUTES_1_URI: http://audit-service:8085
+      TRANSACTION_SERVICE_URI: http://transaction-service:8081
+      AUDIT_SERVICE_URI: http://audit-service:8085
+      AUDIT_SERVICE_WS_URI: ws://audit-service:8085
       SERVER_PORT: 8080
     depends_on:
-      - transaction-service
-      - audit-service
+      transaction-service:
+        condition: service_healthy
+      audit-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q '\"status\":\"UP\"'"]
+      <<: *java-healthcheck
     networks:
       - fraudflux-network
 
@@ -176,11 +254,13 @@ services:
     build:
       context: ../../frontend/fraud-dashboard
       dockerfile: Dockerfile
+    image: fraudflux/fraud-dashboard:latest
     container_name: fraudflux-dashboard
     ports:
       - "4200:80"
     depends_on:
-      - api-gateway
+      api-gateway:
+        condition: service_healthy
     networks:
       - fraudflux-network
 
