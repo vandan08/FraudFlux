@@ -1,5 +1,6 @@
 package com.fraudflux.fraud.engine;
 
+import com.fraudflux.common.constants.AmountThresholds;
 import com.fraudflux.common.enums.FraudFlag;
 import com.fraudflux.common.event.FraudResult;
 import com.fraudflux.common.event.TransactionEvent;
@@ -7,7 +8,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -20,7 +20,6 @@ import java.util.List;
 public class FraudAnalysisEngine {
 
     private static final Logger log = LoggerFactory.getLogger(FraudAnalysisEngine.class);
-    private static final BigDecimal HIGH_AMOUNT_THRESHOLD = new BigDecimal("10000");
 
     private final VelocityDetector velocityDetector;
     private final BehaviorDriftDetector behaviorDriftDetector;
@@ -51,7 +50,7 @@ public class FraudAnalysisEngine {
         }
 
         // 3. High amount check
-        boolean highAmount = event.getAmount().compareTo(HIGH_AMOUNT_THRESHOLD) > 0;
+        boolean highAmount = event.getAmount().compareTo(AmountThresholds.HIGH_AMOUNT_THRESHOLD) > 0;
         if (highAmount) {
             flags.add(FraudFlag.HIGH_AMOUNT.name());
             log.warn("HIGH_AMOUNT for user {}: {}", userId, event.getAmount());
@@ -63,7 +62,8 @@ public class FraudAnalysisEngine {
                 flags,
                 velocityCount,
                 locationAnomaly,
-                highAmount
+                highAmount,
+                event.getAmount()
         );
 
         log.info("Fraud analysis for txn {}: flags={}", event.getTransactionId(), flags);

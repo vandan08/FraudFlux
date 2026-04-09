@@ -1,5 +1,6 @@
 package com.fraudflux.common.event;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 
@@ -11,18 +12,21 @@ public class FraudResult {
     private int velocityCount;
     private boolean locationAnomaly;
     private boolean highAmount;
+    private BigDecimal amount;
     private Instant timestamp;
 
     public FraudResult() {}
 
     public FraudResult(String transactionId, String userId, List<String> fraudFlags,
-                       int velocityCount, boolean locationAnomaly, boolean highAmount) {
+                       int velocityCount, boolean locationAnomaly, boolean highAmount,
+                       BigDecimal amount) {
         this.transactionId = transactionId;
         this.userId = userId;
         this.fraudFlags = fraudFlags;
         this.velocityCount = velocityCount;
         this.locationAnomaly = locationAnomaly;
         this.highAmount = highAmount;
+        this.amount = amount;
         this.timestamp = Instant.now();
     }
 
@@ -43,6 +47,14 @@ public class FraudResult {
 
     public boolean isHighAmount() { return highAmount; }
     public void setHighAmount(boolean highAmount) { this.highAmount = highAmount; }
+
+    /**
+     * The transaction amount, carried so the risk service can score magnitude rather than
+     * only the {@link #isHighAmount()} boolean. Null on records produced before this field
+     * existed; scoring falls back to the boolean in that case.
+     */
+    public BigDecimal getAmount() { return amount; }
+    public void setAmount(BigDecimal amount) { this.amount = amount; }
 
     public Instant getTimestamp() { return timestamp; }
     public void setTimestamp(Instant timestamp) { this.timestamp = timestamp; }
