@@ -88,8 +88,13 @@ Fraud is judged on *sequences*, not single transactions:
 - **Behaviour drift** — the last known location per user is tracked with a 24h TTL; an
   India to US jump raises `LOCATION_ANOMALY`.
   ([BehaviorDriftDetector.java](services/fraud-service/src/main/java/com/fraudflux/fraud/engine/BehaviorDriftDetector.java))
-- **Composite scoring** — velocity (0.4), amount (0.3) and location (0.3) combine into a
-  0–100 risk score; 70 or above is rejected.
+- **Composite scoring** — velocity (0.4), amount (0.35) and location (0.35) combine into a
+  0–100 risk score; 70 or above is rejected. No single signal can cross the bar on its own.
+  Amount is scored on a *ramp* rather than a cliff: nothing at or below ₹10,000, half
+  strength immediately above it, full strength from ₹100,000 up. So magnitude decides —
+  ₹500,000 from an unseen country is rejected without a velocity burst, while ₹10,001 from
+  that same country is not.
+  ([AmountThresholds.java](libs/common-lib/src/main/java/com/fraudflux/common/constants/AmountThresholds.java))
   ([RiskScoringEngine.java](services/risk-service/src/main/java/com/fraudflux/risk/engine/RiskScoringEngine.java))
 
 ### CQRS-lite read model
