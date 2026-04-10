@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FraudFlux — Real-Time Payment Fraud Detection</title>
+<meta name="description" content="A working system that spots payment fraud as it happens — watching for the pattern across a run of payments, not one payment at a time — and can replay any past decision to show why it was made.">
+<meta name="author" content="Vandan Sheth">
+<meta name="theme-color" content="#070b12">
+
+<meta property="og:type" content="website">
+<meta property="og:title" content="FraudFlux — Real-Time Payment Fraud Detection">
+<meta property="og:description" content="Fraud is a sequence, not a transaction. A working system that approves, flags or rejects each payment in real time — and can show its reasoning for any decision it has ever made.">
+<meta property="og:url" content="https://vandan08.github.io/FraudFlux/">
+<meta property="og:image" content="https://vandan08.github.io/FraudFlux/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="FraudFlux — Fraud is a sequence, not a transaction. A real-time payment fraud detection system.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://vandan08.github.io/FraudFlux/assets/og.png">
+
+<link rel="canonical" href="https://vandan08.github.io/FraudFlux/">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@200;300;400;500;600&display=swap" rel="stylesheet">
+<link rel="preload" as="image" href="assets/hero-bg.webp" type="image/webp" fetchpriority="high">
+<link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+
+<!-- The scene sits behind the entire document — every section scrolls over it -->
+<div class="scene" aria-hidden="true">
+  <picture>
+    <source srcset="assets/hero-bg.webp" type="image/webp">
+    <img src="assets/hero-bg.jpg" alt="" width="1402" height="1122" fetchpriority="high" decoding="async">
+  </picture>
+</div>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<!-- ══ NAV ══ -->
+<nav class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M16 4l10 4.4v7.8c0 6.2-4.2 11.3-10 12.8C10.2 27.5 6 22.4 6 16.2V8.4L16 4z" fill="none" stroke="currentColor" stroke-width="2"/>
+        <path d="M11 16.4l3.4 3.4 6.2-6.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="brand-name">Fraud<b>Flux</b></span>
+    </a>
+    <div class="nav-links">
+      <a href="#pipeline">How it works</a>
+      <a href="#dashboard">Dashboard</a>
+      <a href="#scoring">Try it</a>
+      <a href="#engineering">Engineering</a>
+      <a href="#reliability">Reliability</a>
+      <a href="#run">Run it</a>
+    </div>
+    <div class="nav-right">
+      <div class="status-lamp"><span class="lamp"></span> 7 services · nominal</div>
+      <a class="btn btn-primary" href="https://github.com/vandan08/FraudFlux" target="_blank" rel="noopener">
+        <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.4 7.4 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+        Source
+      </a>
+    </div>
+  </div>
+</nav>
+
+<main id="main">
+<span id="top"></span>
+
+<!-- ══ HERO ══ -->
+<header class="hero">
+  <div class="wrap hero-inner">
+    <p class="hero-tag rv in">
+      <span class="dot"></span> A working system · Running here on this page
+    </p>
+
+    <h1 class="hero-title rv in" data-d="1">
+      Fraud is a <em>sequence</em>,<br>not a transaction.
+    </h1>
+
+    <span class="hero-rule rv in" data-d="2" aria-hidden="true"></span>
+
+    <p class="hero-lede rv in" data-d="2">
+      One payment rarely looks like fraud. A <strong>run</strong> of them does — the same card
+      five times in ten seconds, or a sudden purchase from a country the customer has never
+      bought from before. FraudFlux watches that pattern as it forms, approves, flags or
+      rejects each payment as it arrives, and can replay any decision it has ever made to
+      show exactly why it landed that way.
+    </p>
+
+    <div class="hero-cta rv in" data-d="3">
+      <a class="cta-ring" href="https://github.com/vandan08/FraudFlux" target="_blank" rel="noopener">
+        <span class="ring">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+            <path d="M4.5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span class="cta-label">Read the source</span>
+      </a>
+      <a class="cta-quiet" href="#scoring">Try it yourself</a>
+      <a class="cta-quiet" href="#run">Run it locally</a>
+    </div>
+  </div>
+
+  <div class="hero-scroll" aria-hidden="true">
+    <span class="hero-scroll-label">Scroll</span>
+    <span class="hero-scroll-line"></span>
+  </div>
+</header>
+
+<div class="page-body">
+
+<!-- ══ HERO READOUT ══ -->
+<section class="hero-band">
+  <div class="wrap">
+    <p class="band-lede rv">
+      Everything below is the real thing running, not a mockup: the path a payment takes,
+      the live dashboard, and the scoring rules you can move yourself.
+    </p>
+
+    <div class="stat-strip rv" data-d="1">
+      <div class="stat">
+        <span class="stat-val">7</span>
+        <span class="stat-key">Independent services</span>
+      </div>
+      <div class="stat">
+        <span class="stat-val">0</span>
+        <span class="stat-key">Direct calls between them</span>
+      </div>
+      <div class="stat">
+        <span class="stat-val">10<small>s</small></span>
+        <span class="stat-key">Window watched for a burst</span>
+      </div>
+      <div class="stat">
+        <span class="stat-val">3</span>
+        <span class="stat-key">Retries before a payment is set aside</span>
+      </div>
+      <div class="stat">
+        <span class="stat-val">38</span>
+        <span class="stat-key">Automated tests</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ 01 · PIPELINE ══ -->
+<section class="section" id="pipeline" style="padding-top: clamp(28px,4vw,54px);">
+  <div class="wrap">
+    <div class="section-head rv">
+      <span class="eyebrow">01 — The write path</span>
+      <h2 class="section-title">One transaction, <em>five hops</em>, no coupling.</h2>
+      <p class="section-sub">
+        A transaction enters through the only public surface and is immediately acknowledged
+        <code>202 PENDING</code>. From there it exists purely as Kafka records. Nothing below
+        holds an HTTP client for anything above it — each service reads a topic, writes a topic,
+        and knows nothing about who consumes it. The audit service taps every topic to build the
+        read model the dashboard actually queries.
+      </p>
+    </div>
+
+    <div class="panel rv" data-d="1">
+      <div class="panel-bar">
+        <span class="title">fraudflux · live trace</span>
+        <div class="spacer"></div>
+        <div class="chipset">
+          <span class="chip live" id="chip-run">▶ running</span>
+          <span class="chip">acks=all</span>
+          <span class="chip">idempotent producers</span>
+          <span class="chip">keyed by txnId</span>
+        </div>
+      </div>
+
+      <!-- ── SVG stage: full panel width ── -->
+      <div class="pipe-stage">
+          <svg id="pipe" viewBox="0 0 1220 400" role="img"
+               aria-label="Architecture diagram: the API gateway feeds transaction-service, which publishes to the transaction-events topic. fraud-service, risk-service, decision-service and notification-service form a chain of Kafka topics. The audit service taps every topic into PostgreSQL and pushes updates back to the gateway over WebSocket.">
+            <defs>
+              <filter id="glow" x="-140%" y="-140%" width="380%" height="380%">
+                <feGaussianBlur stdDeviation="4.5" result="b"/>
+                <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+              </filter>
+              <marker id="arw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 9 5 L 0 9 z" fill="rgba(255,255,255,0.22)"/>
+              </marker>
+            </defs>
+
+            <!-- Gateway bar -->
+            <g>
+              <rect class="bus-box" x="35" y="16" width="1110" height="44" rx="7"/>
+              <text class="n-name" x="56" y="43" style="font-size:12.5px">API GATEWAY</text>
+              <text class="n-port" x="163" y="43">:8080</text>
+              <text class="n-role" x="215" y="43">the only publicly exposed surface</text>
+              <text class="n-role" x="1122" y="43" text-anchor="end">POST · GET · WS</text>
+            </g>
+
+            <!-- Return bus: audit read model + websocket back to the gateway -->
+            <path class="wire-dash" d="M 1145 295 H 1185 V 38 H 1145" marker-end="url(#arw)"/>
+            <text class="topic" x="1197" y="180" text-anchor="middle" transform="rotate(90 1197 180)">read model + ws push</text>
+
+            <!-- Gateway drop into transaction-service -->
+            <path class="wire" d="M 106 60 V 112" marker-end="url(#arw)"/>
+            <text class="topic" x="116" y="88">POST /transactions</text>
+
+            <!-- Spine connectors -->
+            <path class="wire" d="M 177 150 H 271" marker-end="url(#arw)"/>
+            <text class="topic" x="227" y="141" text-anchor="middle">transaction-events</text>
+            <text class="topic" x="227" y="167" text-anchor="middle" style="font-size:8.4px">3 partitions</text>
+
+            <path class="wire" d="M 419 150 H 513" marker-end="url(#arw)"/>
+            <text class="topic" x="469" y="141" text-anchor="middle">fraud-results</text>
+            <text class="topic" x="469" y="167" text-anchor="middle" style="font-size:8.4px">3 partitions</text>
+
+            <path class="wire" d="M 661 150 H 755" marker-end="url(#arw)"/>
+            <text class="topic" x="711" y="141" text-anchor="middle">risk-results</text>
+            <text class="topic" x="711" y="167" text-anchor="middle" style="font-size:8.4px">3 partitions</text>
+
+            <path class="wire" d="M 903 150 H 997" marker-end="url(#arw)"/>
+            <text class="topic" x="953" y="141" text-anchor="middle">decision-results</text>
+            <text class="topic" x="953" y="167" text-anchor="middle" style="font-size:8.4px">3 partitions</text>
+
+            <!-- Audit taps -->
+            <path class="wire-dash" d="M 227 152 V 268"/>
+            <path class="wire-dash" d="M 469 152 V 268"/>
+            <path class="wire-dash" d="M 711 152 V 268"/>
+            <path class="wire-dash" d="M 953 152 V 268"/>
+
+            <!-- Redis, attached to the fraud service -->
+            <path class="wire" d="M 348 188 V 208"/>
+            <rect class="store" x="300" y="208" width="96" height="30" rx="6"/>
+            <text class="store-t" x="348" y="227" text-anchor="middle">REDIS · state</text>
+
+            <!-- Audit bar -->
+            <g class="node" id="n-audit">
+              <rect class="n-box" x="35" y="268" width="1110" height="54" rx="7"/>
+              <text class="n-name" x="56" y="291" style="font-size:12.5px">AUDIT SERVICE</text>
+              <text class="n-port" x="168" y="291">:8085</text>
+              <text class="n-role" x="56" y="309">append-only event log · CQRS projection · replay endpoint · websocket fan-out</text>
+              <text class="n-role" x="1122" y="300" text-anchor="end">consumes all four topics</text>
+            </g>
+
+            <!-- Postgres -->
+            <path class="wire" d="M 348 322 V 340"/>
+            <rect class="store" x="286" y="340" width="124" height="30" rx="6"/>
+            <text class="store-t" x="348" y="359" text-anchor="middle">POSTGRESQL</text>
+
+            <!-- DLQ note -->
+            <text class="topic" x="1122" y="359" text-anchor="end">every consumer: 3 retries → &lt;topic&gt;.dlq</text>
+
+            <!-- ── Service nodes ── -->
+            <g class="node" id="n0" data-x0="35" data-x1="177">
+              <rect class="n-box" x="35" y="112" width="142" height="76" rx="8"/>
+              <text class="n-name" x="106" y="139" text-anchor="middle">TRANSACTION</text>
+              <text class="n-port" x="106" y="155" text-anchor="middle">:8081</text>
+              <text class="n-role" x="106" y="172" text-anchor="middle">validate · produce</text>
+            </g>
+
+            <g class="node" id="n1" data-x0="277" data-x1="419">
+              <rect class="n-box" x="277" y="112" width="142" height="76" rx="8"/>
+              <text class="n-name" x="348" y="139" text-anchor="middle">FRAUD</text>
+              <text class="n-port" x="348" y="155" text-anchor="middle">:8082</text>
+              <text class="n-role" x="348" y="172" text-anchor="middle">temporal engine</text>
+            </g>
+
+            <g class="node" id="n2" data-x0="519" data-x1="661">
+              <rect class="n-box" x="519" y="112" width="142" height="76" rx="8"/>
+              <text class="n-name" x="590" y="139" text-anchor="middle">RISK</text>
+              <text class="n-port" x="590" y="155" text-anchor="middle">:8083</text>
+              <text class="n-role" x="590" y="172" text-anchor="middle">composite score</text>
+            </g>
+
+            <g class="node" id="n3" data-x0="761" data-x1="903">
+              <rect class="n-box" x="761" y="112" width="142" height="76" rx="8"/>
+              <text class="n-name" x="832" y="139" text-anchor="middle">DECISION</text>
+              <text class="n-port" x="832" y="155" text-anchor="middle">:8084</text>
+              <text class="n-role" x="832" y="172" text-anchor="middle">score ≥ 70 → reject</text>
+            </g>
+
+            <g class="node" id="n4" data-x0="1003" data-x1="1145">
+              <rect class="n-box" x="1003" y="112" width="142" height="76" rx="8"/>
+              <text class="n-name" x="1074" y="139" text-anchor="middle">NOTIFY</text>
+              <text class="n-port" x="1074" y="155" text-anchor="middle">:8086</text>
+              <text class="n-role" x="1074" y="172" text-anchor="middle">decision fan-out</text>
+            </g>
+
+            <!-- Invisible track the packet rides -->
+            <path id="track" d="M 106 60 V 150 H 1074" fill="none" stroke="none"/>
+            <g id="pkt" opacity="0">
+              <circle class="packet-ring" r="9"/>
+              <circle class="packet" r="4"/>
+            </g>
+        </svg>
+      </div>
+
+      <!-- ── Console band ── -->
+      <div class="pipe-console">
+        <div class="console-main">
+          <div class="console-head">
+            <span>decision log</span>
+            <span class="scenario" id="scenario-name">—</span>
+          </div>
+          <ol class="log" id="log" aria-live="polite" aria-atomic="false"></ol>
+        </div>
+        <div class="console-side">
+          <div class="verdict-plate">
+            <span class="lbl">read model state</span>
+            <span class="badge" id="verdict" data-state="PENDING">PENDING</span>
+            <span class="score" id="live-score">score <b>—</b></span>
+            <span class="hint">The dashboard shows PENDING the moment the gateway returns 202, then flips when the decision lands.</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-foot">
+        <span>Records keyed by <b style="color:var(--paper-2)">transactionId</b> — per-transaction ordering holds while consumer groups still scale out.</span>
+        <span class="sep">·</span>
+        <span>Replayed via <b style="color:var(--paper-2)">X-Replay</b> header past the idempotency guard.</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ 02 · DASHBOARD ══ -->
+<section class="section" id="dashboard">
+  <div class="wrap">
+    <div class="section-head rv">
+      <span class="eyebrow">02 — Not a mockup</span>
+      <h2 class="section-title">The read model, <em>actually running</em>.</h2>
+      <p class="section-sub">
+        Captured from the live stack — twelve containers up, after
+        <code>./infra/scripts/smoke-test.sh</code> plus a seeded mix of ordinary payments,
+        a card-testing burst and large transfers from unseen countries. Every row below came
+        out of the Kafka chain and landed in PostgreSQL through the audit projection.
+      </p>
+    </div>
+
+    <figure class="shot rv" data-d="1">
+      <div class="shot-chrome">
+        <span class="term-dots"><i></i><i></i><i></i></span>
+        <span class="shot-url">localhost:4200</span>
+        <span class="shot-tag">live capture</span>
+      </div>
+      <img src="assets/dashboard.png" width="1440" height="960" decoding="async"
+           alt="The FraudFlux dashboard: 43 total transactions, 38 approved, 5 rejected, average risk score 43.06. The table shows transactions with their risk scores and fraud flags — three VELOCITY_BREACH rows scoring 40 and still APPROVED, and two rows scoring 70 flagged LOCATION_ANOMALY and HIGH_AMOUNT, both REJECTED.">
+      <figcaption>
+        <span class="k">43</span> transactions
+        <span class="sep">·</span> <span class="g">38 approved</span>
+        <span class="sep">·</span> <span class="r">5 rejected</span>
+        <span class="sep">·</span> avg risk <span class="k">43.06</span>
+        <span class="sep">·</span> settled over WebSocket push
+      </figcaption>
+    </figure>
+
+    <p class="shot-note rv" data-d="2">
+      Look at rows four to six: <code>VELOCITY_BREACH</code> raised, scored <strong>40</strong>,
+      and still <strong>APPROVED</strong>. Then the two <strong>REJECTED</strong> rows at
+      <strong>70</strong>, each carrying <em>both</em> <code>LOCATION_ANOMALY</code> and
+      <code>HIGH_AMOUNT</code>. That is the corroboration rule from the section below, holding in
+      production traffic rather than in a unit test.
+    </p>
+  </div>
+</section>
+
+<!-- ══ 03 · SCORING ══ -->
+<section class="section" id="scoring">
+  <div class="wrap">
+    <div class="section-head rv">
+      <span class="eyebrow">03 — The scoring engine, running here</span>
+      <h2 class="section-title">Two corroborating signals reject.<br><em>One never does.</em></h2>
+      <p class="section-sub">
+        This is a faithful port of <code>RiskScoringEngine.computeRiskScore</code> running in your
+        browser — the same weights, the same amount ramp, the same clamp, the same
+        <code>&gt;= 70</code> rejection bar the decision service applies. The weights deliberately
+        sum to 1.1 rather than 1.0, because each signal is corroborating evidence rather than a
+        share of one quantity. Move the controls and watch where the bar actually sits.
+      </p>
+    </div>
+
+    <div class="panel rv" data-d="1">
+      <div class="panel-bar">
+        <span class="title">risk-service · composite scorer</span>
+        <div class="spacer"></div>
+        <div class="chipset">
+          <span class="chip">velocity 0.40</span>
+          <span class="chip">amount 0.35</span>
+          <span class="chip">location 0.35</span>
+          <span class="chip live">reject ≥ 70</span>
+        </div>
+      </div>
+
+      <div class="scorer">
+        <!-- Controls -->
+        <div class="scorer-controls">
+          <div class="ctrl">
+            <div class="ctrl-head">
+              <label class="ctrl-label" for="s-vel">Transactions in the 10s window</label>
+              <span class="ctrl-read" id="r-vel">1</span>
+            </div>
+            <input type="range" id="s-vel" min="1" max="8" step="1" value="1"
+                   aria-describedby="n-vel">
+            <div class="ctrl-note" id="n-vel">
+              A Redis sorted set per user; entries older than 10s are evicted on write.
+              <b>5 or more survivors raise VELOCITY_BREACH</b> and score <code>min(100, count × 20)</code>.
+            </div>
+          </div>
+
+          <div class="ctrl">
+            <div class="ctrl-head">
+              <label class="ctrl-label" for="s-amt">Transaction amount</label>
+              <span class="ctrl-read" id="r-amt">₹5,000</span>
+            </div>
+            <input type="range" id="s-amt" min="0" max="250000" step="1000" value="5000"
+                   aria-describedby="n-amt">
+            <div class="ctrl-note" id="n-amt">
+              A ramp, not a cliff. Zero at or below ₹10,000; <b>half strength the instant it is
+              crossed</b> — crossing the rule is itself evidence — then linear to full strength at ₹100,000.
+            </div>
+          </div>
+
+          <div class="ctrl">
+            <div class="ctrl-head">
+              <span class="ctrl-label">Behavioural drift</span>
+            </div>
+            <div class="toggle-row" id="t-loc" role="switch" tabindex="0" aria-checked="false">
+              <span class="switch" aria-hidden="true"></span>
+              <span class="toggle-copy">
+                <span class="t">LOCATION_ANOMALY</span>
+                <span class="d">last known location differs — e.g. India → US</span>
+              </span>
+            </div>
+            <div class="ctrl-note">
+              The last location per user is held with a <b>24h TTL</b>. A mismatch is binary: it
+              scores 100 or 0, nothing in between.
+            </div>
+          </div>
+
+          <div class="presets">
+            <span class="plabel">Try a scenario</span>
+            <button class="preset" data-v="1" data-a="5000" data-l="0">Ordinary purchase</button>
+            <button class="preset" data-v="1" data-a="60000" data-l="0">Large, familiar country</button>
+            <button class="preset" data-v="6" data-a="4000" data-l="0">Card-testing burst</button>
+            <button class="preset" data-v="1" data-a="150000" data-l="1">Big transfer, unseen country</button>
+            <button class="preset" data-v="1" data-a="11000" data-l="1">Marginal amount, unseen country</button>
+            <button class="preset" data-v="7" data-a="200000" data-l="1">All three signals</button>
+          </div>
+        </div>
+
+        <!-- Output -->
+        <div class="scorer-out">
+          <div class="gauge-wrap">
+            <div class="gauge">
+              <svg viewBox="0 0 120 120" aria-hidden="true">
+                <circle class="gauge-track" cx="60" cy="60" r="50"/>
+                <circle class="gauge-arc" id="arc" cx="60" cy="60" r="50"
+                        stroke-dasharray="314.16" stroke-dashoffset="314.16"/>
+                <!-- tick marking the 70 rejection bar -->
+                <line class="gauge-tick" id="tick70" x1="60" y1="4" x2="60" y2="14"
+                      transform="rotate(252 60 60)"/>
+              </svg>
+              <div class="gauge-num">
+                <span class="v" id="score-v">0</span>
+                <span class="l">risk score</span>
+              </div>
+            </div>
+            <div class="gauge-side">
+              <div class="verdict-big" id="verdict-big" style="color:var(--ok)">APPROVED</div>
+              <div class="verdict-why" id="verdict-why">Below the 70.0 rejection bar — decision-service approves.</div>
+              <div class="flags" id="flags"><span class="flag none">no flags raised</span></div>
+            </div>
+          </div>
+
+          <div class="breakdown">
+            <div class="bd-row">
+              <div class="bd-top">
+                <span class="name">VELOCITY</span><span class="w">signal × 0.40</span>
+                <span class="contrib" id="c-vel">0.0</span>
+              </div>
+              <div class="bd-bar"><div class="bd-fill v" id="f-vel"></div></div>
+            </div>
+            <div class="bd-row">
+              <div class="bd-top">
+                <span class="name">AMOUNT</span><span class="w">signal × 0.35</span>
+                <span class="contrib" id="c-amt">0.0</span>
+              </div>
+              <div class="bd-bar"><div class="bd-fill a" id="f-amt"></div></div>
+            </div>
+            <div class="bd-row">
+              <div class="bd-top">
+                <span class="name">LOCATION</span><span class="w">signal × 0.35</span>
+                <span class="contrib" id="c-loc">0.0</span>
+              </div>
+              <div class="bd-bar"><div class="bd-fill l" id="f-loc"></div></div>
+            </div>
+          </div>
+
+          <div class="formula" id="formula" aria-live="polite"></div>
+        </div>
+      </div>
+
+      <div class="panel-foot">
+        <span>Maximum single contribution is velocity at <b style="color:var(--paper-2)">40.0</b> — no lone signal can reach 70.</span>
+        <span class="sep">·</span>
+        <span>All three at maximum total 110, clamped to 100.</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ 04 · ENGINEERING ══ -->
+<section class="section" id="engineering">
+  <div class="wrap">
+    <div class="section-head rv">
+      <span class="eyebrow">04 — Beyond CRUD-over-Kafka</span>
+      <h2 class="section-title">The parts that were <em>hard</em>.</h2>
+      <p class="section-sub">
+        Anything can put a message on a topic. These are the decisions that had to be reasoned
+        about rather than looked up — state that outlives a single message, a read path that is
+        genuinely separate from the write path, and a log that is the system of record rather than
+        a debugging convenience.
+      </p>
+    </div>
+
+    <div class="grid-feat">
+
+      <article class="card span-3 rv" data-d="1">
+        <span class="card-num">01 / TEMPORAL ENGINE</span>
+        <h3>State that outlives the message</h3>
+        <p>
+          A stateless rule sees one transaction. Card testing looks completely normal one
+          transaction at a time — it is only fraud in aggregate. Velocity is tracked in a Redis
+          sorted set scored by epoch millis; entries outside the 10-second window are evicted on
+          every write, so the window slides instead of bucketing.
+        </p>
+        <div class="snip">
+          <div class="snip-bar">VelocityDetector.java<span class="lang">java</span></div>
+<pre><span class="cm">// Evict, add, then count what survived the window</span>
+redisTemplate.opsForZSet().<span class="fn">removeRangeByScore</span>(key, <span class="nu">0</span>, windowStartMs);
+redisTemplate.opsForZSet().<span class="fn">add</span>(key, transactionId, nowMs);
+redisTemplate.<span class="fn">expire</span>(key, Duration.<span class="fn">ofSeconds</span>(WINDOW_SECONDS * <span class="nu">2</span>));
+
+Set&lt;<span class="ty">String</span>&gt; inWindow = redisTemplate.opsForZSet()
+        .<span class="fn">rangeByScore</span>(key, windowStartMs, nowMs);</pre>
+        </div>
+        <a class="card-link" href="https://github.com/vandan08/FraudFlux/blob/main/services/fraud-service/src/main/java/com/fraudflux/fraud/engine/VelocityDetector.java" target="_blank" rel="noopener">
+          VelocityDetector.java
+          <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 9L9 3M4.5 3H9v4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+      </article>
+
+      <article class="card span-3 rv" data-d="2">
+        <span class="card-num">02 / IDEMPOTENCY</span>
+        <h3>At-least-once, exactly-once effect</h3>
+        <p>
+          Kafka guarantees at-least-once delivery, so the same transaction can arrive twice from a
+          rebalance or a redelivery. Re-running the analysis would push a second entry into the
+          velocity window and <em>manufacture a fraud signal that never happened</em> — the
+          duplicate becomes the fraud. A <code>SETNX</code> claim per <code>transactionId</code>
+          prevents it, and is released on failure so genuine retries still run.
+        </p>
+        <div class="snip">
+          <div class="snip-bar">IdempotencyGuard.java<span class="lang">java</span></div>
+<pre><span class="kw">public boolean</span> <span class="fn">claim</span>(<span class="ty">String</span> transactionId) {
+    <span class="ty">Boolean</span> claimed = redisTemplate.opsForValue()
+        .<span class="fn">setIfAbsent</span>(<span class="fn">key</span>(transactionId),
+                     Instant.<span class="fn">now</span>().<span class="fn">toString</span>(), CLAIM_TTL);
+    <span class="kw">return</span> <span class="ty">Boolean</span>.TRUE.<span class="fn">equals</span>(claimed);
+}</pre>
+        </div>
+        <a class="card-link" href="https://github.com/vandan08/FraudFlux/blob/main/services/fraud-service/src/main/java/com/fraudflux/fraud/idempotency/IdempotencyGuard.java" target="_blank" rel="noopener">
+          IdempotencyGuard.java
+          <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 9L9 3M4.5 3H9v4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+      </article>
+
+      <article class="card span-2 rv" data-d="1">
+        <span class="card-num">03 / CQRS-LITE</span>
+        <h3>A read path that is genuinely separate</h3>
+        <p>
+          The write path is the Kafka chain. The read path is the audit service's PostgreSQL
+          projection. The dashboard never queries a processing service — it reads
+          <code>transaction_summary</code> through the gateway.
+        </p>
+        <p>
+          The same DTO is pushed over the WebSocket, so a polled response and a pushed update are
+          <em>interchangeable</em>. The UI has one rendering path, not two.
+        </p>
+      </article>
+
+      <article class="card span-2 rv" data-d="2">
+        <span class="card-num">04 / EVENT REPLAY</span>
+        <h3>The log is the system of record</h3>
+        <p>
+          <code>audit_events</code> is append-only and carries every event's full payload.
+          <code>POST /api/v1/replay/{id}</code> deserializes the original
+          <code>TRANSACTION_CREATED</code> and republishes it — fraud, risk and decision all
+          recompute against <em>current</em> rules.
+        </p>
+        <p>
+          The replayed record carries an <code>X-Replay</code> header, which is precisely what lets
+          it past the idempotency guard. The read model resets to PENDING and the dashboard shows
+          the re-decision live.
+        </p>
+      </article>
+
+      <article class="card span-2 rv" data-d="3">
+        <span class="card-num">05 / EVENTUAL CONSISTENCY</span>
+        <h3>A UI that admits it is async</h3>
+        <p>
+          The dashboard shows <code>PENDING</code> the moment the gateway returns 202, then
+          transitions when the decision lands. It does not pretend the write was synchronous.
+        </p>
+        <p>
+          Updates arrive by WebSocket push with <strong>5-second polling as a fallback</strong>, and
+          the socket reconnects with backoff if it drops — so a dropped connection degrades to slow
+          rather than to wrong.
+        </p>
+      </article>
+
+      <article class="card span-6 rv" data-d="1">
+        <span class="card-num">06 / THE AMOUNT RAMP — A DESIGN DECISION, NOT A CONSTANT</span>
+        <h3>Why the weights sum to 1.1</h3>
+        <div class="split">
+        <div>
+        <p>
+          A naive composite normalises the weights to 1.0 and treats each signal as a share of one
+          quantity. That is wrong here: velocity, amount and location are <em>independent
+          corroborating evidence</em>, not slices of a pie. Summing to 1.1 caps the largest lone
+          signal at 40 — comfortably under the bar — so no single rule can reject on its own, while
+          any two that corroborate each other can. The amount ramp does the same work along a
+          different axis: it makes <strong>magnitude</strong> the deciding factor rather than a
+          binary threshold crossing, so ₹500,000 from an unseen country rejects without a velocity
+          burst, while ₹10,001 from that same country does not.
+        </p>
+        </div>
+        <div>
+        <div class="snip">
+          <div class="snip-bar">RiskScoringEngine.java — scoreAmount<span class="lang">java</span></div>
+<pre><span class="cm">// 0 at or below the threshold; half strength the instant it is crossed —</span>
+<span class="cm">// crossing the rule is itself evidence — then linear to full at the ceiling.</span>
+<span class="kw">if</span> (amount.<span class="fn">compareTo</span>(AmountThresholds.HIGH_AMOUNT_THRESHOLD) &lt;= <span class="nu">0</span>) <span class="kw">return</span> <span class="nu">0</span>;
+<span class="kw">if</span> (amount.<span class="fn">compareTo</span>(AmountThresholds.HIGH_AMOUNT_CEILING)  &gt;= <span class="nu">0</span>) <span class="kw">return</span> AMOUNT_RAMP_CEILING;
+
+<span class="kw">double</span> progress = amount.<span class="fn">subtract</span>(HIGH_AMOUNT_THRESHOLD)
+        .<span class="fn">divide</span>(span, <span class="nu">10</span>, RoundingMode.HALF_UP).<span class="fn">doubleValue</span>();
+
+<span class="kw">return</span> AMOUNT_RAMP_FLOOR + (AMOUNT_RAMP_CEILING - AMOUNT_RAMP_FLOOR) * progress;</pre>
+        </div>
+        <p style="margin-top:14px;font-size:0.86rem;color:var(--paper-3)">
+          The threshold constants live in <code>common-lib</code> rather than in either service, so the
+          fraud service's flag boundary and the risk service's ramp floor cannot drift apart — a ramp
+          starting anywhere else would either score unflagged amounts or flag amounts scoring zero.
+        </p>
+        </div>
+        </div>
+        <a class="card-link" href="https://github.com/vandan08/FraudFlux/blob/main/services/risk-service/src/main/java/com/fraudflux/risk/engine/RiskScoringEngine.java" target="_blank" rel="noopener">
+          RiskScoringEngine.java
+          <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 9L9 3M4.5 3H9v4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+      </article>
+
+    </div>
+  </div>
+</section>
+
+<!-- ══ 05 · RELIABILITY ══ -->
+<section class="section" id="reliability">
+  <div class="wrap">
+    <div class="section-head rv">
+      <span class="eyebrow">05 — Failure modes</span>
+      <h2 class="section-title">Distributed systems fail in <em>specific ways</em>.</h2>
+      <p class="section-sub">
+        Each row is a failure this system will actually encounter in production, and the mechanism
+        that handles it. Nothing here is aspirational — every one is wired and covered by a test.
+      </p>
+    </div>
+
+    <div class="panel rv table-scroll" data-d="1">
+      <table class="rel-table">
+        <thead>
+          <tr><th scope="col">Failure mode</th><th scope="col">Mechanism</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Duplicate delivery</td>
+            <td>Redis <code>SETNX</code> claim per <code>transactionId</code> in the fraud service. The claim is released on failure, so genuine retries still run — only <em>successfully processed</em> transactions are suppressed.</td>
+          </tr>
+          <tr>
+            <td>Lost messages</td>
+            <td><code>acks=all</code> and <code>enable.idempotence=true</code> on every producer, so a broker acknowledgement means the record survived replication.</td>
+          </tr>
+          <tr>
+            <td>Poison pills</td>
+            <td>Values are read through <code>ErrorHandlingDeserializer</code>. A deserialization failure can never succeed on retry, so it skips the retry budget entirely and goes straight to the DLQ.</td>
+          </tr>
+          <tr>
+            <td>Failed processing</td>
+            <td>3 retries at 1s, then publish to <code>&lt;topic&gt;.dlq</code> with failure headers carrying the original topic, partition, offset and exception.</td>
+          </tr>
+          <tr>
+            <td>Out-of-order events</td>
+            <td>A settled transaction (APPROVED or REJECTED) ignores late in-flight events. Only an explicit replay is allowed to move it again.</td>
+          </tr>
+          <tr>
+            <td>Bad input</td>
+            <td>Bean Validation at the edge returns <code>400</code> with per-field messages, so malformed input is rejected before it can be admitted to a topic as a poison pill.</td>
+          </tr>
+          <tr>
+            <td>Startup races</td>
+            <td>Compose gates every service on Kafka, Redis and Postgres health checks; each service exposes <code>/actuator/health</code>.</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="panel-foot">
+        <span><b style="color:var(--paper-2)">Integration-tested</b> — FraudPipelineIT asserts high-amount flagging, a velocity burst, location drift, and that a duplicate delivery is suppressed while an explicit replay is honoured.</span>
+        <span class="sep">·</span>
+        <span>Testcontainers against real Kafka and Redis.</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ══ 06 · STACK ══ -->
+<section class="section" id="stack">
+  <div class="wrap">
+    <div class="section-head rv">
+      <span class="eyebrow">06 — Stack &amp; layout</span>
+      <h2 class="section-title">Every choice, <em>and its reason</em>.</h2>
+    </div>
+
+    <div class="stack-grid rv" data-d="1" style="margin-bottom:22px">
+      <div class="tech"><span class="n">Java 17 · Spring Boot 3.2</span><span class="r">Records, sealed types, virtual-thread-ready runtime</span></div>
+      <div class="tech"><span class="n">Apache Kafka</span><span class="r">The only transport — 5 topics, 3 partitions each, keyed by txnId</span></div>
+      <div class="tech"><span class="n">Redis</span><span class="r">Sorted sets for the sliding window; SETNX for idempotency claims</span></div>
+      <div class="tech"><span class="n">PostgreSQL</span><span class="r">CQRS read model plus the append-only event log</span></div>
+      <div class="tech"><span class="n">Angular 17</span><span class="r">Standalone components, WebSocket push with polling fallback</span></div>
+      <div class="tech"><span class="n">Spring Cloud Gateway</span><span class="r">The single public surface; routes both read and write paths</span></div>
+      <div class="tech"><span class="n">Testcontainers</span><span class="r">Integration tests against real brokers, not mocks</span></div>
+      <div class="tech"><span class="n">Docker Compose</span><span class="r">One multi-target image build for the whole monorepo</span></div>
+      <div class="tech"><span class="n">GitHub Actions</span><span class="r">Unit, integration and frontend suites plus every image, per push</span></div>
+    </div>
+
+    <div class="panel rv" data-d="2">
+      <div class="panel-bar"><span class="title">repository layout</span></div>
+      <pre class="tree">FraudFlux/
+├── <span class="d">services/</span>
+│   ├── transaction-service/   <span class="p">(8081)</span>  <span class="c">REST edge, Kafka producer, topic declarations</span>
+│   ├── fraud-service/         <span class="p">(8082)</span>  <span class="c">temporal engine, Redis, idempotency guard</span>
+│   ├── risk-service/          <span class="p">(8083)</span>  <span class="c">composite risk scoring</span>
+│   ├── decision-service/      <span class="p">(8084)</span>  <span class="c">approve / reject</span>
+│   ├── audit-service/         <span class="p">(8085)</span>  <span class="c">CQRS read model, event log, replay, WebSocket</span>
+│   ├── notification-service/  <span class="p">(8086)</span>  <span class="c">decision fan-out</span>
+│   └── api-gateway/           <span class="p">(8080)</span>  <span class="c">the only public surface</span>
+├── <span class="d">libs/common-lib/</span>                  <span class="c">shared DTOs, events, Kafka reliability wiring</span>
+├── <span class="d">frontend/fraud-dashboard/</span>  <span class="p">(4200)</span>  <span class="c">Angular 17 standalone components</span>
+├── <span class="d">infra/</span>
+│   ├── docker/                       <span class="c">one multi-target Dockerfile + Compose stack</span>
+│   └── scripts/                      <span class="c">start / stop / smoke-test</span>
+└── <span class="d">config/</span>                           <span class="c">environment variable reference</span></pre>
+    </div>
+  </div>
+</section>
+
+<!-- ══ 07 · RUN IT ══ -->
+<section class="section" id="run">
+  <div class="wrap">
+    <div class="section-head rv">
+      <span class="eyebrow">07 — Run it yourself</span>
+      <h2 class="section-title">Docker, and <em>nothing else</em>.</h2>
+      <p class="section-sub">
+        The images build from source. One script brings up Kafka, Redis, PostgreSQL, all seven
+        services and the dashboard, gated on health checks so nothing races. A second script drives
+        the whole pipeline end to end — including a velocity burst and an event replay.
+      </p>
+    </div>
+
+    <div class="qs-grid">
+      <div class="term rv" data-d="1">
+        <div class="term-bar"><span class="term-dots"><i></i><i></i><i></i></span> bash</div>
+<pre class="term-body"><span class="pr">$</span> git clone https://github.com/vandan08/FraudFlux.git
+<span class="pr">$</span> cd FraudFlux
+<span class="pr">$</span> ./infra/scripts/start.sh
+
+<span class="cm"># drive the full pipeline, burst + replay</span>
+<span class="pr">$</span> ./infra/scripts/smoke-test.sh
+
+<span class="cm"># unit suite (fast, no Docker)</span>
+<span class="pr">$</span> mvn test
+<span class="cm"># + Testcontainers integration tests</span>
+<span class="pr">$</span> mvn verify
+
+<span class="pr">$</span> ./infra/scripts/stop.sh <span class="ou">--volumes</span></pre>
+      </div>
+
+      <div class="rv" data-d="2">
+        <div class="surface-list" style="margin-bottom:18px">
+          <div class="surface"><span class="s-p">UI</span><span class="s-n">Dashboard</span><span class="s-u">localhost:4200</span></div>
+          <div class="surface"><span class="s-p">API</span><span class="s-n">Gateway</span><span class="s-u">localhost:8080</span></div>
+          <div class="surface"><span class="s-p">DOC</span><span class="s-n">Swagger — write path</span><span class="s-u">:8081/swagger-ui.html</span></div>
+          <div class="surface"><span class="s-p">DOC</span><span class="s-n">Swagger — read path</span><span class="s-u">:8085/swagger-ui.html</span></div>
+          <div class="surface"><span class="s-p">WS</span><span class="s-n">Live decisions</span><span class="s-u">/ws/transactions</span></div>
+        </div>
+        <div class="term">
+          <div class="term-bar"><span class="term-dots"><i></i><i></i><i></i></span> http</div>
+<pre class="term-body"><span class="pr">POST</span> /api/v1/transactions
+{ "userId": "user-001", "amount": 5000, "location": "India" }
+
+<span class="ou">202 Accepted</span>
+<span class="ou">{ "transactionId": "...", "status": "PENDING" }</span></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</div><!-- /.page-body -->
+</main>
+
+<!-- ══ FOOTER ══ -->
+<footer class="footer">
+  <div class="wrap footer-inner">
+    <span>FraudFlux — a demonstration system, built to production reliability standards.
+      Built by <a href="https://github.com/vandan08">Vandan Sheth</a>.</span>
+    <span class="r">
+      <a href="https://github.com/vandan08/FraudFlux">Source</a>
+      <a href="https://github.com/vandan08/FraudFlux#readme">Documentation</a>
+      <a href="#top">Back to top</a>
+    </span>
+  </div>
+</footer>
+
+<script src="assets/app.js" defer></script>
+</body>
+</html>
